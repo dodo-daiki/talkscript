@@ -6,7 +6,7 @@ import socket
 import threading
 import time
 
-from .. import clock, io
+from .. import clock, interp, io
 from .base import AdapterError, RobotAdapter
 
 HEARTBEAT_S = 0.2
@@ -174,7 +174,7 @@ class Self7Adapter(RobotAdapter):
         self.client.start_heartbeat()
 
     def load(self, run_id, block):
-        r = self.client.request("load", run_id=run_id, block={**block, "interp": "smooth"}, timeout_s=10)
+        r = self.client.request("load", run_id=run_id, block={**block, "interp": interp.INTERP}, timeout_s=10)
         if not r.get("accepted"):
             raise AdapterError("agent が軌道を拒否: " + "; ".join(r.get("errors", [])))
 

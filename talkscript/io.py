@@ -220,6 +220,8 @@ def _check_keyframe(kf, where: str, line_ids: set) -> list[str]:
                     errs.append(f"{where}: 小数の at.mora（発話の中の位置）には edge を書かない")
     if "offset_ms" in kf and not is_num(kf["offset_ms"]):
         errs.append(f"{where}: offset_ms が有限な数でない（{kf['offset_ms']!r}）")
+    if "vel" in kf and not is_num(kf["vel"]):
+        errs.append(f"{where}: vel（通り抜けるときの角速度、°/s）が有限な数でない（{kf['vel']!r}）")
     return errs
 
 

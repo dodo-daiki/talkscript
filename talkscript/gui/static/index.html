@@ -503,7 +503,7 @@ a { color: var(--navy); }
 
   // ---------- 台本 ⇄ 画面のデータ ----------
   function kfFrom(k) {
-    const o = { id: nextId++, t: (k.t_ms || 0) / 1000, a: null, off: (k.offset_ms || 0) / 1000, v: +k.deg, group: k.group || null };
+    const o = { id: nextId++, t: (k.t_ms || 0) / 1000, a: null, off: (k.offset_ms || 0) / 1000, v: +k.deg, vel: (typeof k.vel === "number" ? k.vel : null), group: k.group || null };
     if (k.at) {
       const at = k.at;
       const type = "phrase" in at ? "p" : "mora" in at ? (Number.isInteger(+at.mora) ? "m" : "u") : "t";
@@ -555,6 +555,7 @@ a { color: var(--navy); }
             if (k.a) { out.at = atOut(k.a); if (Math.round(k.off * 1000)) out.offset_ms = Math.round(k.off * 1000); }
             else out.t_ms = Math.round(k.t * 1000);
             out.deg = Math.round(k.v * 10) / 10;
+            if (k.vel != null) out.vel = k.vel;
             if (k.group) out.group = k.group;
             return out;
           });
@@ -764,13 +765,31 @@ a { color: var(--navy); }
     return bd <= pxTol ? best : null;
   }
   const smooth = s => 3 * s * s - 2 * s * s * s;
+  // 区間の補間（talkscript.interp と同じ）: 両端とも vel がなければ smooth、どちらかにあれば五次のエルミート（両端の角加速度 0）
+  function segVal(k0, k1, t0, T, t) {
+    const s = (t - t0) / T;
+    if (k0.vel == null && k1.vel == null) return k0.v + (k1.v - k0.v) * smooth(s);
+    const s3 = s ** 3, s4 = s ** 4, s5 = s ** 5;
+    return k0.v * (1 - 10 * s3 + 15 * s4 - 6 * s5) + k1.v * (10 * s3 - 15 * s4 + 6 * s5)
+      + T * (k0.vel || 0) * (s - 6 * s3 + 8 * s4 - 3 * s5) + T * (k1.vel || 0) * (-4 * s3 + 7 * s4 - 3 * s5);
+  }
+  function segPeaks(k0, k1, t0, T) {      // 最大の角速度・角加速度（五次は区間を 64 に分けて調べる）
+    const dv = Math.abs(k1.v - k0.v);
+    if (k0.vel == null && k1.vel == null) return [1.5 * dv / T, 6 * dv / (T * T)];
+    let pk = 0, pa = 0; const h = T / 64;
+    for (let i = 1; i < 64; i++) {
+      const t = t0 + i * h, a = segVal(k0, k1, t0, T, t - h / 2), b = segVal(k0, k1, t0, T, t + h / 2), m = segVal(k0, k1, t0, T, t);
+      pk = Math.max(pk, Math.abs(b - a) / h); pa = Math.max(pa, Math.abs(b - 2 * m + a) / (h * h / 4));
+    }
+    return [pk, pa];
+  }
   function valueAt(arr, t, rest = 0) {
     if (!arr || !arr.length) return rest;
     const ks = sorted(arr);
     if (t <= eff(ks[0])) return ks[0].v;
     for (let i = 0; i < ks.length - 1; i++) {
       const t0 = eff(ks[i]), t1 = eff(ks[i + 1]);
-      if (t <= t1) { const T = t1 - t0; if (T <= 1e-9) return ks[i + 1].v; return ks[i].v + (ks[i + 1].v - ks[i].v) * smooth((t - t0) / T); }
+      if (t <= t1) { const T = t1 - t0; if (T <= 1e-9) return ks[i + 1].v; return segVal(ks[i], ks[i + 1], t0, T, t); }
     }
     return ks[ks.length - 1].v;
   }
@@ -782,7 +801,7 @@ a { color: var(--navy); }
       for (let i = 0; i < ks.length - 1; i++) {
         const t0 = eff(ks[i]), t1 = eff(ks[i + 1]), dv = Math.abs(ks[i + 1].v - ks[i].v), T = t1 - t0;
         if (T <= 1e-6) { if (dv > 0) out.push({ lane: L, t0, t1, kind: "same", id: ks[i + 1].id }); continue; }
-        const pk = 1.5 * dv / T, pa = 6 * dv / (T * T);
+        const [pk, pa] = segPeaks(ks[i], ks[i + 1], t0, T);
         if (L.vmax && pk > L.vmax) out.push({ lane: L, t0, t1, pk, kind: "vel", id: ks[i + 1].id });
         else if (L.amax && pa > L.amax) out.push({ lane: L, t0, t1, pk: pa, kind: "acc", id: ks[i + 1].id });
       }

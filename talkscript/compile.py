@@ -73,7 +73,7 @@ def resolve_block(script: dict, block: dict, robot_cfgs: dict, issues: list) -> 
                     issues.append(Issue("error", "K4", f"[{k}] 位置が決まらない: {e.args[0]}", robot=robot, block=bid, joint=j))
                     continue
                 order_t.append(t)
-                pts.append([round(t, 6), float(kf["deg"])])
+                pts.append([round(t, 6), float(kf["deg"])] + ([float(kf["vel"])] if "vel" in kf else []))
             if any(b < a for a, b in zip(order_t, order_t[1:])):
                 issues.append(Issue("warn", "K11", "キーフレームの時刻の順番が、書いた順と入れ替わっている"
                                     "（文・話速を変えたとき、固定したものと時刻で置いたものの間で起きる）", robot=robot, block=bid, joint=j))
